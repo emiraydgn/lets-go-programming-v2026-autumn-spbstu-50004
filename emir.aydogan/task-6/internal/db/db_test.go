@@ -10,7 +10,14 @@ import (
 	"github.com/emiraydgn/lets-go-programming-v2026-autumn-spbstu-50004/emir.aydogan/task-6/internal/db"
 )
 
+var (
+	errQuery   = errors.New("database connection lost")
+	errRowRead = errors.New("row read interrupted")
+)
+
 func TestNamesQueries(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name  string
 		query string
@@ -43,6 +50,8 @@ func TestNamesQueries(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			conn, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
 			require.NoError(t, err)
 			t.Cleanup(func() {
@@ -54,6 +63,7 @@ func TestNamesQueries(t *testing.T) {
 			for _, name := range test.want {
 				rows.AddRow(name)
 			}
+
 			mock.ExpectQuery(test.query).WithoutArgs().WillReturnRows(rows).RowsWillBeClosed()
 
 			got, err := test.run(db.New(conn))
@@ -65,6 +75,8 @@ func TestNamesQueries(t *testing.T) {
 }
 
 func TestNamesQueriesReturnDatabaseError(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name  string
 		query string
@@ -84,6 +96,8 @@ func TestNamesQueriesReturnDatabaseError(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			conn, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
 			require.NoError(t, err)
 			t.Cleanup(func() {
@@ -91,12 +105,11 @@ func TestNamesQueriesReturnDatabaseError(t *testing.T) {
 				require.NoError(t, conn.Close())
 			})
 
-			queryErr := errors.New("database connection lost")
-			mock.ExpectQuery(test.query).WithoutArgs().WillReturnError(queryErr)
+			mock.ExpectQuery(test.query).WithoutArgs().WillReturnError(errQuery)
 
 			got, err := test.run(db.New(conn))
 			require.Nil(t, got)
-			require.ErrorIs(t, err, queryErr)
+			require.ErrorIs(t, err, errQuery)
 			require.ErrorContains(t, err, "db query")
 			require.NoError(t, mock.ExpectationsWereMet())
 		})
@@ -104,6 +117,8 @@ func TestNamesQueriesReturnDatabaseError(t *testing.T) {
 }
 
 func TestNamesQueriesReturnRowErrors(t *testing.T) {
+	t.Parallel()
+
 	queries := []struct {
 		name  string
 		query string
@@ -115,7 +130,8 @@ func TestNamesQueriesReturnRowErrors(t *testing.T) {
 
 	for _, query := range queries {
 		t.Run(query.name, func(t *testing.T) {
-			readErr := errors.New("row read interrupted")
+			t.Parallel()
+
 			tests := []struct {
 				name  string
 				rows  *sqlmock.Rows
@@ -129,14 +145,16 @@ func TestNamesQueriesReturnRowErrors(t *testing.T) {
 				},
 				{
 					name:  "second row fails",
-					rows:  sqlmock.NewRows([]string{"name"}).AddRow("Ada").AddRow("Linus").RowError(1, readErr),
+					rows:  sqlmock.NewRows([]string{"name"}).AddRow("Ada").AddRow("Linus").RowError(1, errRowRead),
 					want:  "rows error",
-					cause: readErr,
+					cause: errRowRead,
 				},
 			}
 
 			for _, test := range tests {
 				t.Run(test.name, func(t *testing.T) {
+					t.Parallel()
+
 					conn, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
 					require.NoError(t, err)
 					t.Cleanup(func() {
@@ -148,9 +166,11 @@ func TestNamesQueriesReturnRowErrors(t *testing.T) {
 					got, err := query.run(db.New(conn))
 					require.Nil(t, got)
 					require.ErrorContains(t, err, test.want)
+
 					if test.cause != nil {
 						require.ErrorIs(t, err, test.cause)
 					}
+
 					require.NoError(t, mock.ExpectationsWereMet())
 				})
 			}

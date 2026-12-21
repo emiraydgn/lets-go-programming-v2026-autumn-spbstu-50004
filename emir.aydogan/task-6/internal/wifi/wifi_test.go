@@ -1,4 +1,4 @@
-package wifi
+package wifi_test
 
 import (
 	"errors"
@@ -7,9 +7,15 @@ import (
 
 	mdwifi "github.com/mdlayher/wifi"
 	"github.com/stretchr/testify/require"
+
+	wifi "github.com/emiraydgn/lets-go-programming-v2026-autumn-spbstu-50004/emir.aydogan/task-6/internal/wifi"
 )
 
+var errListInterfaces = errors.New("could not list network interfaces")
+
 func TestWiFiServiceListsNamesAndAddresses(t *testing.T) {
+	t.Parallel()
+
 	first := net.HardwareAddr{0x02, 0x10, 0x20, 0x30, 0x40, 0x01}
 	second := net.HardwareAddr{0x02, 0x10, 0x20, 0x30, 0x40, 0x02}
 
@@ -18,7 +24,8 @@ func TestWiFiServiceListsNamesAndAddresses(t *testing.T) {
 		{Name: "en0", HardwareAddr: first},
 		{Name: "en1", HardwareAddr: second},
 	}, nil).Twice()
-	service := New(handle)
+
+	service := wifi.New(handle)
 
 	names, err := service.GetNames()
 	require.NoError(t, err)
@@ -30,9 +37,12 @@ func TestWiFiServiceListsNamesAndAddresses(t *testing.T) {
 }
 
 func TestWiFiServiceWithNoInterfaces(t *testing.T) {
+	t.Parallel()
+
 	handle := NewMockWiFiHandle(t)
 	handle.On("Interfaces").Return(nil, nil).Twice()
-	service := New(handle)
+
+	service := wifi.New(handle)
 
 	names, err := service.GetNames()
 	require.NoError(t, err)
@@ -44,16 +54,18 @@ func TestWiFiServiceWithNoInterfaces(t *testing.T) {
 }
 
 func TestWiFiServiceReturnsInterfaceError(t *testing.T) {
-	listErr := errors.New("could not list network interfaces")
+	t.Parallel()
+
 	handle := NewMockWiFiHandle(t)
-	handle.On("Interfaces").Return(nil, listErr).Twice()
-	service := New(handle)
+	handle.On("Interfaces").Return(nil, errListInterfaces).Twice()
+
+	service := wifi.New(handle)
 
 	names, err := service.GetNames()
 	require.Nil(t, names)
-	require.ErrorIs(t, err, listErr)
+	require.ErrorIs(t, err, errListInterfaces)
 
 	addresses, err := service.GetAddresses()
 	require.Nil(t, addresses)
-	require.ErrorIs(t, err, listErr)
+	require.ErrorIs(t, err, errListInterfaces)
 }
