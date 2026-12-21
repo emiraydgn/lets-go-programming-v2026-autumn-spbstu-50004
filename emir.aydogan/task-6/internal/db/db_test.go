@@ -102,3 +102,58 @@ func TestNamesQueriesReturnDatabaseError(t *testing.T) {
 		})
 	}
 }
+
+func TestNamesQueriesReturnRowErrors(t *testing.T) {
+	queries := []struct {
+		name  string
+		query string
+		run   func(db.DBService) ([]string, error)
+	}{
+		{"get names", "SELECT name FROM users", db.DBService.GetNames},
+		{"get unique names", "SELECT DISTINCT name FROM users", db.DBService.GetUniqueNames},
+	}
+
+	for _, query := range queries {
+		t.Run(query.name, func(t *testing.T) {
+			readErr := errors.New("row read interrupted")
+			tests := []struct {
+				name  string
+				rows  *sqlmock.Rows
+				want  string
+				cause error
+			}{
+				{
+					name: "null name",
+					rows: sqlmock.NewRows([]string{"name"}).AddRow(nil),
+					want: "rows scanning",
+				},
+				{
+					name:  "second row fails",
+					rows:  sqlmock.NewRows([]string{"name"}).AddRow("Ada").AddRow("Linus").RowError(1, readErr),
+					want:  "rows error",
+					cause: readErr,
+				},
+			}
+
+			for _, test := range tests {
+				t.Run(test.name, func(t *testing.T) {
+					conn, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
+					require.NoError(t, err)
+					t.Cleanup(func() {
+						mock.ExpectClose()
+						require.NoError(t, conn.Close())
+					})
+					mock.ExpectQuery(query.query).WithoutArgs().WillReturnRows(test.rows).RowsWillBeClosed()
+
+					got, err := query.run(db.New(conn))
+					require.Nil(t, got)
+					require.ErrorContains(t, err, test.want)
+					if test.cause != nil {
+						require.ErrorIs(t, err, test.cause)
+					}
+					require.NoError(t, mock.ExpectationsWereMet())
+				})
+			}
+		})
+	}
+}
